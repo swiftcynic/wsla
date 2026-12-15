@@ -18,7 +18,7 @@ docker exec --interactive --tty kafka kafka-console-consumer --bootstrap-server 
 
 
 ## Parser test -> faust
-kcat -C -b localhost:9092 -t success -c 1 | jq '.message' | python access_log_parser.py | jq '.'
+kcat -C -b localhost:9092 -t success -c 1 | jq -r '.message' | python access_log_parser.py | jq '.'
 
 
 
@@ -28,12 +28,12 @@ faust -A faust_app worker -l info
 
 
 ## Faust test -> anywhere
-kcat -C -b localhost:9092 -t enriched-logs -c 1 | jq '.expandedMessage'
+kcat -C -b localhost:9092 -t enriched-logs -c 1 | jq -r '.expandedMessage'
 
 
 
 ## Pinot add tables -> root
-docker run -v $PWD/pinot-config:/config --network efps-stack_default apachepinot/pinot:latest AddTable -schemaFile /config/schema.json -tableConfigFile /config/table.json -controllerHost pinot-controller -exec
+docker run -v $PWD/pinot-config:/config --network wsla_default apachepinot/pinot:latest AddTable -schemaFile /config/schema.json -tableConfigFile /config/table.json -controllerHost pinot-controller -exec
 
 
 ## Inspecting pinot:
