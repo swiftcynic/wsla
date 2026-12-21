@@ -1,59 +1,59 @@
-## Generating access logs -> root
+## Install Python deps -> root (once)
+pip install -r faust/requirements.txt
+
+
+## Start the Docker stack -> root
 docker compose up -d
+
+
+## Pinot add tables -> root (once, after Pinot is up at http://localhost:9000)
+docker run --rm -v "$PWD/pinot-config:/config" --network wsla_default apachepinot/pinot:1.6.0 AddTable -schemaFile /config/schema.json -tableConfigFile /config/table.json -controllerHost pinot-controller -exec
+
+
+## Faust start -> faust (start BEFORE the generator, it only reads new messages)
+faust -A faust_app worker -l info
 
 
 ## Generating access logs -> logs-generator
 python logs_generator.py -o LOG
-
+python logs_generator.py -o LOG -m ddos      # attack-like traffic
+# delete latest_time.txt to start the log clock at "now" instead of 2013
 
 
 ## Kafka Consumer -> anywhere
-/opt/homebrew/opt/kafka/bin/kafka-console-consumer --bootstrap-server localhost:9092 --topic success --from-beginning
-
+kcat -C -b localhost:9092 -t success -c 5
 
 
 ## Kafka Consumer - container:kafka -> anywhere
 docker exec --interactive --tty kafka kafka-console-consumer --bootstrap-server kafka:29092 --topic success --from-beginning
 
 
-
 ## Parser test -> faust
-kcat -C -b localhost:9092 -t success -c 1 | jq -r '.message' | python access_log_parser.py | jq '.'
-
-
-
-## Faust start -> faust
-faust -A faust_app worker -l info
-
+kcat -C -b localhost:9092 -t success -c 1 | jq -r '.message' | python -c "import sys,json; from access_log_parser import AccessLogParser; print(json.dumps(AccessLogParser().parse(sys.stdin.read().strip())))" | jq '.'
 
 
 ## Faust test -> anywhere
-kcat -C -b localhost:9092 -t enriched-logs -c 1 | jq -r '.expandedMessage'
-
-
-
-## Pinot add tables -> root
-docker run -v $PWD/pinot-config:/config --network wsla_default apachepinot/pinot:latest AddTable -schemaFile /config/schema.json -tableConfigFile /config/table.json -controllerHost pinot-controller -exec
+kcat -C -b localhost:9092 -t enriched-logs -c 1 | jq '.expandedMessage'
 
 
 ## Inspecting pinot:
-http://localhost:9000
+http://localhost:9000      (Query console: SELECT count(*) FROM server_logs)
+
 
 ## Starting Dashboard -> anywhere
-
-!! DEBUGGING:
-IN superset CONTAINER RUN: pip install redis==4.5.4
-
-Step 1: Add User & Initialize (Only Once):
-docker exec -it superset superset fab create-admin --username admin --firstname Superset --lastname Admin --email admin@superset.com --password admin
+Step 1: Initialize & add user (only once, in this order):
 docker exec -it superset superset db upgrade
+docker exec -it superset superset fab create-admin --username admin --firstname Superset --lastname Admin --email admin@superset.com --password admin
 docker exec -it superset superset init
-	
-Step 2:
-	Open http://localhost:8088 & register
-	
-Step 3:
-	Add apache Pinot Database at:
-		pinot+http://pinot-controller:8000/query/sql?controller=http://pinot-controller:9000/
 
-ngrok
+Step 2:
+	Open http://localhost:8088 & log in as admin / admin
+
+Step 3:
+	Add Apache Pinot database (Settings > Database Connections > + Database > Other):
+		pinot+http://pinot-controller:8000/query/sql?controller=http://pinot-controller:9000/
+	Widen chart time ranges: generated timestamps may be years in the past.
+
+
+## Share dashboard (optional, change admin password first)
+ngrok http 8088

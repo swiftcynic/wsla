@@ -1,0 +1,8 @@
+# The original "faust" package is abandoned and fails to import on Python 3.12+.
+# faust-streaming is the maintained drop-in fork (same "import faust" and CLI).
+faust-streaming>=0.11
+apachelogs
+httpagentparser
+faker
+numpy
+tzlocal

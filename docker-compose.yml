@@ -1,18 +1,11 @@
+# Updated Dec 2026: pinned image versions, no hard-coded CPU architecture,
+# unused ZooKeeper container removed (Kafka runs in KRaft mode and Pinot's
+# QuickStart starts its own embedded ZooKeeper).
+name: wsla   # keeps the network name "wsla_default" whatever the folder is called
 
 services:
-  zookeeper:
-    image: confluentinc/cp-zookeeper:latest
-    platform: "linux/arm64"
-    container_name: zookeeper
-    ports:
-      - "2181:2181"
-    environment:
-      ZOOKEEPER_CLIENT_PORT: 2181
-      ZOOKEEPER_TICK_TIME: 2000
-
   kafka:
-    image: confluentinc/cp-kafka:latest
-    platform: "linux/arm64"
+    image: confluentinc/cp-kafka:8.4.1
     container_name: kafka
     ports:
       - "9092:9092"
@@ -31,32 +24,30 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
 
   filebeat:
-    image: docker.elastic.co/beats/filebeat:8.7.0-arm64
-    platform: linux/arm64/v8
-    command: filebeat -e -strict.perms=false
+    image: docker.elastic.co/beats/filebeat:8.19.0
+    command: filebeat -e --strict.perms=false   # newer Filebeat needs the double dash
     container_name: filebeat
     volumes:
       - ./filebeat-config/filebeat.yml:/usr/share/filebeat/filebeat.yml
       - ./logs-data/:/var/log/apache2
-      
+    depends_on:
+      - kafka
+
   pinot-controller:
-    image: apachepinot/pinot:latest
-    platform: "linux/arm64"
+    image: apachepinot/pinot:1.6.0
     command: "QuickStart -type EMPTY"
     container_name: "pinot-controller"
     ports:
       - "9000:9000"
       - "8000:8000"
     depends_on:
-      - zookeeper
-  
+      - kafka
+
   superset:
-      image: apachepinot/pinot-superset:latest
-      platform: "linux/amd64"
-      container_name: "superset"
-      restart: unless-stopped
-      ports:
-        - "8088:8088"
-      volumes:
-        - ./superset-config:/app/pythonpath
-      
+    image: apachepinot/pinot-superset:latest   # only "latest" is published; amd64 + arm64
+    container_name: "superset"
+    restart: unless-stopped
+    ports:
+      - "8088:8088"
+    volumes:
+      - ./superset-config:/app/pythonpath
